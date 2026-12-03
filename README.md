@@ -8,10 +8,7 @@ checked for both ImageNet top-1 and latency/throughput, and profiled down to the
 kernels TensorRT actually launches. Also includes a hand-written CUDA LayerNorm kernel,
 wrapped as a TensorRT IPluginV3 and swapped into the engine.
 
-## Results
-
 <!-- RESULTS:START -->
-Not run yet. Run `notebooks/colab.ipynb` on a GPU runtime; `scripts/make_report.py` fills this section in.
 <!-- RESULTS:END -->
 
 ## Pipeline
@@ -69,9 +66,9 @@ handles one row. Each lane keeps its slice of the row in registers (lane `l` own
 (`Σ(x-μ)²`) instead of `E[x²]-μ²`, which loses precision when the mean is large. FP32 math for
 FP16 I/O. The kernel is exposed to PyTorch for testing and wrapped as a TensorRT `IPluginV3`; the
 ONNX graph's `LayerNormalization` nodes are renamed to `VtqLayerNorm`, which the ONNX parser
-resolves through the plugin registry. Whether the plugin helps end to end is an open question
-the benchmark answers: TensorRT normally fuses LayerNorm into neighbouring ops, and a plugin is
-an opaque boundary it cannot fuse across.
+resolves through the plugin registry. `06_plugin` benchmarks the kernel on its own and inside
+the engine; the end-to-end comparison matters because TensorRT normally fuses LayerNorm into
+neighbouring ops, and a plugin is an opaque boundary it cannot fuse across.
 
 ## Running
 

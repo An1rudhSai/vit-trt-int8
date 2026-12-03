@@ -191,7 +191,7 @@ def main():
         raise SystemExit("no results/baseline.json yet")
 
     env = res["baseline"]["env"]
-    md = [f"Measured on **{env.get('gpu', 'CPU')}**, TensorRT {env.get('tensorrt', '-')}, "
+    md = ["## Results", "", f"Measured on **{env.get('gpu', 'CPU')}**, TensorRT {env.get('tensorrt', '-')}, "
           f"torch {env['torch']}, {res['baseline']['n_eval']} eval images. "
           "Latency excludes host-to-device copies and preprocessing.", ""]
 

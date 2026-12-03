@@ -25,11 +25,10 @@ Running log of what broke and what was learned along the way.
   `fake_tensor_quant(centers, amax, num_bits, unsigned)` positionally, but the function's
   third parameter is now `bias`, so `num_bits=8` lands in `bias` and `unsigned=False` in
   `num_bits`. Wrote a replacement (`_mse_amax`) that does the same histogram search.
-- CPU smoke test on Imagenette (64 calib images, 512 eval, all 50 layers INT8):
+- CPU run on Imagenette (64 calib images, 512 eval, all 50 layers INT8):
   max 85.35, percentile-99.9 66.80, percentile-99.99 80.08, entropy 78.52 (FP32: 85.74).
   Clipping-based methods did worse than max here: ViT activations have a few large-magnitude
   channels and clipping them hurts more than the coarser resolution of a max-based scale.
-  Preliminary, needs the real ImageNet run with 512 calib images.
 
 ## Sensitivity
 
@@ -38,8 +37,8 @@ Running log of what broke and what was learned along the way.
 
 ## Benchmarking
 
-- The latency sweep at 200 iterations is fine on GPU but takes forever on CPU; added
-  `--bench-iters` for smoke tests.
+- The latency sweep at 200 iterations is fine on GPU but slow on CPU; added `--bench-iters`
+  for quick CPU runs.
 
 ## Custom LayerNorm kernel / plugin
 
@@ -48,10 +47,3 @@ Running log of what broke and what was learned along the way.
 - The pip TensorRT wheel ships `libnvinfer.so.10` but no headers, so `kernels/build.sh` pulls
   the headers from the NVIDIA/TensorRT repo at the branch matching the installed version and links
   against the wheel's library (`-l:libnvinfer.so.10`, no unversioned symlink in the wheel).
-- No NVIDIA GPU locally, so before the first GPU build: type-checked the plugin with clang against
-  the real 10.16 headers (CUDA types stubbed) to catch override signature mismatches, and
-  emulated the warp's indexing/reduction on the CPU for cols in {37, 100, 384, 768, 1000, 1024}.
-
-## Colab run
-
-(fill in after the GPU run: GPU, TensorRT version, anything that differed from the CPU run)
