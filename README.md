@@ -5,7 +5,8 @@ Mixed-precision INT8 inference for a Vision Transformer (DeiT-Small) with Tensor
 PyTorch → ONNX → TensorRT at FP32, FP16 and INT8, then a per-layer sensitivity analysis to
 find which layers lose accuracy under INT8 and keep only those in FP16. Every engine is
 checked for both ImageNet top-1 and latency/throughput, and profiled down to the CUDA
-kernels TensorRT actually launches.
+kernels TensorRT actually launches. Also includes a hand-written CUDA LayerNorm kernel,
+wrapped as a TensorRT IPluginV3 and swapped into the engine.
 
 ## Results
 
@@ -22,6 +23,7 @@ timm DeiT-S (FP32)
    ├─ 03_sensitivity   per-layer sensitivity (fake quant) → greedy "top-k layers in FP16" sweep
    ├─ 04_trt_int8      Q/DQ ONNX → TRT INT8 engines (full + mixed), real accuracy + latency
    ├─ 05_profile       engine inspector, per-layer timing, kernel-level breakdown
+   ├─ 06_plugin        custom CUDA LayerNorm: correctness, microbenchmark, plugin inside the engine
    └─ make_report      plots + tables → this README
 ```
 
@@ -59,6 +61,18 @@ iterations back to back and syncs once.
 kernels with `torch.profiler` (CUPTI), which shows whether the GEMMs actually ran as INT8 or
 FP16 and how many reformat kernels sit between precision boundaries.
 
+**Custom LayerNorm kernel (`kernels/`).** LayerNorm does a few FLOPs per element, so it is
+memory bound and the target is DRAM bandwidth: read each element once, write it once. One warp
+handles one row. Each lane keeps its slice of the row in registers (lane `l` owns columns
+`l, l+32, ...`, so loads are coalesced), mean and variance are reduced with `__shfl_xor_sync`
+(no shared memory, no `__syncthreads`), and variance is a second pass over the registers
+(`Σ(x-μ)²`) instead of `E[x²]-μ²`, which loses precision when the mean is large. FP32 math for
+FP16 I/O. The kernel is exposed to PyTorch for testing and wrapped as a TensorRT `IPluginV3`; the
+ONNX graph's `LayerNormalization` nodes are renamed to `VtqLayerNorm`, which the ONNX parser
+resolves through the plugin registry. Whether the plugin helps end to end is an open question
+the benchmark answers: TensorRT normally fuses LayerNorm into neighbouring ops, and a plugin is
+an opaque boundary it cannot fuse across.
+
 ## Running
 
 On Colab (T4 works; L4/A100 is faster): open `notebooks/colab.ipynb`, pick a GPU runtime,
@@ -75,6 +89,7 @@ python scripts/02_calibration.py
 python scripts/03_sensitivity.py
 python scripts/04_trt_int8.py
 python scripts/05_profile.py
+bash kernels/build.sh && python scripts/06_plugin.py   # needs nvcc
 python scripts/make_report.py
 ```
 
@@ -94,6 +109,8 @@ vtq/quant.py       ModelOpt fake quant, calibration methods, per-layer toggling
 vtq/evaluate.py    top-1, agreement and KL vs FP32
 vtq/bench.py       latency / throughput harness
 vtq/trt_utils.py   engine build, runtime wrapper, per-layer profiler
+vtq/plugin.py      kernel loading (PyTorch + TensorRT), ONNX LayerNorm → plugin swap
+kernels/           CUDA LayerNorm kernel, PyTorch binding, TensorRT IPluginV3, build script
 scripts/           the pipeline above
 ```
 

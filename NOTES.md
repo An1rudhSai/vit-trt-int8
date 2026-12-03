@@ -41,6 +41,17 @@ Running log of what broke and what was learned along the way.
 - The latency sweep at 200 iterations is fine on GPU but takes forever on CPU; added
   `--bench-iters` for smoke tests.
 
+## Custom LayerNorm kernel / plugin
+
+- Plugin uses `IPluginV3` (the `IPluginV2*` family is deprecated in TensorRT 10). The boilerplate
+  follows NVIDIA's `sampleNonZeroPlugin`.
+- The pip TensorRT wheel ships `libnvinfer.so.10` but no headers, so `kernels/build.sh` pulls
+  the headers from the NVIDIA/TensorRT repo at the branch matching the installed version and links
+  against the wheel's library (`-l:libnvinfer.so.10`, no unversioned symlink in the wheel).
+- No NVIDIA GPU locally, so before the first GPU build: type-checked the plugin with clang against
+  the real 10.16 headers (CUDA types stubbed) to catch override signature mismatches, and
+  emulated the warp's indexing/reduction on the CPU for cols in {37, 100, 384, 768, 1000, 1024}.
+
 ## Colab run
 
 (fill in after the GPU run: GPU, TensorRT version, anything that differed from the CPU run)

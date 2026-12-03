@@ -17,6 +17,7 @@ dependencies = [
     "matplotlib>=3.8",
     "pillow",
     "numpy",
+    "ninja",  # torch.utils.cpp_extension JIT builds
 ]
 
 [project.optional-dependencies]

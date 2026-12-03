@@ -9,3 +9,4 @@ artifacts/
 .ipynb_checkpoints/
 .DS_Store
 results_smoke/
+kernels/build/

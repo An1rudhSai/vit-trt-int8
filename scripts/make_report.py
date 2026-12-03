@@ -158,6 +158,24 @@ def table_profile(prof):
     return "\n".join(lines)
 
 
+def plugin_tables(plug, stock):
+    md = []
+    worst = max(r["max_abs_err"] for r in plug["correctness"])
+    md += [f"Correctness: {len(plug['correctness'])} shape/dtype cases vs `F.layer_norm`, worst max abs error {worst:.1e}.", ""]
+    md += ["| dtype | rows × 384 | vtq kernel (µs) | PyTorch (µs) | vtq GB/s | PyTorch GB/s |", "|---|---|---|---|---|---|"]
+    mb = plug["microbench"]
+    for r in [r for r in mb if r["impl"] == "vtq"]:
+        t = next(x for x in mb if x["impl"] == "torch" and x["dtype"] == r["dtype"] and x["rows"] == r["rows"])
+        md.append(f"| {r['dtype']} | {r['rows']} | {r['p50_ms'] * 1e3:.1f} | {t['p50_ms'] * 1e3:.1f} | "
+                  f"{r['gb_s']} | {t['gb_s']} |")
+    e = plug["engine"]["trt-fp16-vtqln"]
+    md += ["", "| Engine | Top-1 | " + " | ".join(f"bs={x['batch']} p50 (ms)" for x in e["latency"]) + " |",
+           "|---|---|" + "---|" * len(e["latency"])]
+    for name, run in [("trt-fp16 (stock LayerNorm)", stock), ("trt-fp16 + VtqLayerNorm plugin", e)]:
+        md.append(f"| {name} | {run['top1']:.2f} | " + " | ".join(f"{x['p50_ms']:.3f}" for x in run["latency"]) + " |")
+    return md
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--results", default="results")
@@ -167,7 +185,7 @@ def main():
     plots = rdir / "plots"
     plots.mkdir(parents=True, exist_ok=True)
 
-    res = {k: load_json(rdir / f"{k}.json") for k in ["baseline", "calibration", "sensitivity", "trt_int8", "profile"]
+    res = {k: load_json(rdir / f"{k}.json") for k in ["baseline", "calibration", "sensitivity", "trt_int8", "profile", "plugin"]
            if (rdir / f"{k}.json").exists()}
     if "baseline" not in res:
         raise SystemExit("no results/baseline.json yet")
@@ -200,6 +218,8 @@ def main():
         md += [""]
     if "profile" in res:
         md += ["### Profile", "", table_profile(res["profile"]), ""]
+    if "plugin" in res and "trt-fp16" in runs:
+        md += ["### Custom CUDA LayerNorm plugin", ""] + plugin_tables(res["plugin"], runs["trt-fp16"]) + [""]
 
     readme = Path(args.readme)
     text = readme.read_text()
